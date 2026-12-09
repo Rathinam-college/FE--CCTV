@@ -13,6 +13,7 @@ import { useAuthStore } from '../store/authStore';
 import { useNotificationStore } from '../store/notificationStore';
 import { useConfirmStore } from '../store/confirmStore';
 import ComboInput from '../components/ComboInput';
+import { getCascadedLocationFilters } from '../utils/locationFilters';
 
 export default function Racks() {
   const { user } = useAuthStore();
@@ -194,6 +195,22 @@ export default function Racks() {
     });
     return counts;
   }, [racks]);
+
+  const {
+    filterFloors,
+    filterRooms,
+    floorCounts,
+    roomCounts,
+    floorAllCount,
+    roomAllCount,
+  } = useMemo(() => getCascadedLocationFilters({
+    items: racks,
+    allLocations,
+    currentSite,
+    collegeFilter,
+    blockFilter,
+    floorFilter,
+  }), [racks, allLocations, currentSite, collegeFilter, blockFilter, floorFilter]);
 
 
   const handleInputChange = (e) => {
@@ -893,7 +910,7 @@ export default function Racks() {
               </div>
               <div className="space-y-2">
                 <label className="text-[10px] font-bold text-secondary uppercase tracking-widest">Block Filter</label>
-                <select value={blockFilter} onChange={(e) => setBlockFilter(e.target.value)} className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[180px]">
+                <select value={blockFilter} onChange={(e) => { setBlockFilter(e.target.value); setFloorFilter('ALL'); setRoomFilter('ALL'); }} className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[180px]">
                   <option value="ALL">ALL BLOCKS ({racks.length})</option>
                   {uniqueBlocks.map(block => {
                     const count = filterCounts.block[block] || 0;
@@ -903,10 +920,10 @@ export default function Racks() {
               </div>
               <div className="space-y-2">
                 <label className="text-[10px] font-bold text-secondary uppercase tracking-widest">Floor Filter</label>
-                <select value={floorFilter} onChange={(e) => setFloorFilter(e.target.value)} className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[150px]">
-                  <option value="ALL">ALL FLOORS ({racks.length})</option>
-                  {uniqueFloors.map(floor => {
-                    const count = filterCounts.floor[floor] || 0;
+                <select value={floorFilter} onChange={(e) => { setFloorFilter(e.target.value); setRoomFilter('ALL'); }} className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[150px]">
+                  <option value="ALL">ALL FLOORS ({floorAllCount})</option>
+                  {filterFloors.map(floor => {
+                    const count = floorCounts[floor] || 0;
                     return <option key={floor} value={floor}>{floor?.toUpperCase() || 'UNKNOWN'} ({count})</option>
                   })}
                 </select>
@@ -914,9 +931,9 @@ export default function Racks() {
               <div className="space-y-2">
                 <label className="text-[10px] font-bold text-secondary uppercase tracking-widest">Room Filter</label>
                 <select value={roomFilter} onChange={(e) => setRoomFilter(e.target.value)} className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[180px]">
-                  <option value="ALL">ALL ROOMS ({racks.length})</option>
-                  {uniqueRooms.map(room => {
-                    const count = filterCounts.room[room] || 0;
+                  <option value="ALL">ALL ROOMS ({roomAllCount})</option>
+                  {filterRooms.map(room => {
+                    const count = roomCounts[room] || 0;
                     return <option key={room} value={room}>{room?.toUpperCase() || 'UNKNOWN'} ({count})</option>
                   })}
                 </select>

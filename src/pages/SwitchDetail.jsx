@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { extractApiErrorMessage } from '../utils/ipValidation';
 import { 
   Network, 
   Shield, 
@@ -185,7 +186,7 @@ export default function SwitchDetail() {
       fetchDetails();
     } catch (err) {
       console.error(err);
-      showNotification('Failed to relocate switch', 'error');
+      showNotification(extractApiErrorMessage(err, 'Failed to relocate switch'), 'error');
     } finally {
       setIsSaving(false);
     }

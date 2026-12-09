@@ -10,6 +10,7 @@ import { useAuthStore } from '../store/authStore';
 import { useNotificationStore } from '../store/notificationStore';
 import { useNavigate } from 'react-router-dom';
 import { useSiteStore } from '../store/siteStore';
+import { extractApiErrorMessage, useDuplicateIpCheck, verifyUniqueIpBeforeSubmit } from '../utils/ipValidation';
 
 export default function AssetRegistration() {
   const { user } = useAuthStore();
@@ -107,6 +108,12 @@ export default function AssetRegistration() {
     portCount: ''
   });
 
+  const ipExcludeType = assetType === 'CCTV' ? 'camera' : assetType.toLowerCase();
+  const ipCheck = useDuplicateIpCheck({
+    ipAddress: formData.ipAddress,
+    excludeType: ipExcludeType,
+  });
+
   // Load Global Site if available
   useEffect(() => {
     fetchSite();
@@ -193,6 +200,15 @@ export default function AssetRegistration() {
     e.preventDefault();
     setSubmitting(true);
     try {
+      const preCheck = await verifyUniqueIpBeforeSubmit({
+        ipAddress: formData.ipAddress,
+        excludeType: ipExcludeType,
+      });
+      if (preCheck.isDuplicate) {
+        showNotification(preCheck.message, 'error');
+        setSubmitting(false);
+        return;
+      }
       let endpoint = '';
       let payload = {};
 
@@ -283,7 +299,7 @@ export default function AssetRegistration() {
       resetForm();
     } catch (err) {
       console.error(err);
-      showNotification(`Failed to register ${assetType}. Please check all fields.`, 'error');
+      showNotification(extractApiErrorMessage(err, `Failed to register ${assetType}. Please check all fields.`), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -621,7 +637,10 @@ export default function AssetRegistration() {
             </div>
             <div>
               <label className="block text-[10px] font-bold text-dim uppercase tracking-widest mb-2">IP Address</label>
-              <input type="text" name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className="glass-input w-full p-3 text-sm font-mono text-blue-400" placeholder="192.168.1.xxx" />
+              <input type="text" name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className={`glass-input w-full p-3 text-sm font-mono text-blue-400 ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`} placeholder="192.168.1.xxx" />
+              {ipCheck.isDuplicate && (
+                <p className="text-[11px] font-bold text-red-400 mt-1 leading-snug">{ipCheck.duplicateMessage}</p>
+              )}
             </div>
             {assetType === 'CCTV' && (
               <div>

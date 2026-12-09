@@ -11,6 +11,7 @@ import { useAuthStore } from '../store/authStore';
 import { useNotificationStore } from '../store/notificationStore';
 import { useNavigate } from 'react-router-dom';
 import { useSiteStore } from '../store/siteStore';
+import { extractApiErrorMessage, useDuplicateIpCheck, verifyUniqueIpBeforeSubmit } from '../utils/ipValidation';
 
 export default function UnifiedEditor() {
   const { user } = useAuthStore();
@@ -55,6 +56,15 @@ export default function UnifiedEditor() {
     // Switch Specific
     model: '',
     portCount: ''
+  });
+
+  const editorIpType = formData.type === 'CCTV' ? 'camera' : (formData.type || '').toLowerCase();
+  const ipCheck = useDuplicateIpCheck({
+    ipAddress: formData.ipAddress,
+    excludeType: editorIpType,
+    excludeId: formData.id || null,
+    originalIp: selectedItem?.ipAddress,
+    enabled: Boolean(selectedItem),
   });
 
   const [locations, setLocations] = useState({ colleges: [], blocks: [], floors: [], rooms: [] });
@@ -167,6 +177,17 @@ export default function UnifiedEditor() {
     e.preventDefault();
     setSubmitting(true);
     try {
+      const preCheck = await verifyUniqueIpBeforeSubmit({
+        ipAddress: formData.ipAddress,
+        excludeType: editorIpType,
+        excludeId: formData.id || null,
+        originalIp: selectedItem?.ipAddress,
+      });
+      if (preCheck.isDuplicate) {
+        showNotification(preCheck.message, 'error');
+        setSubmitting(false);
+        return;
+      }
       let endpoint = '';
       let payload = {};
       const locationString = `${formData.divisionName} | ${formData.block} | ${formData.floor} | ${formData.room || 'N/A'}`;
@@ -205,7 +226,7 @@ export default function UnifiedEditor() {
       setSelectedItem(null);
     } catch (err) {
       console.error(err);
-      showNotification('Failed to update asset.', 'error');
+      showNotification(extractApiErrorMessage(err, 'Failed to update asset.'), 'error');
     } finally {
       setSubmitting(false);
     }
@@ -326,7 +347,10 @@ export default function UnifiedEditor() {
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-dim uppercase tracking-widest mb-2">IP Address</label>
-                <input name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className="glass-input w-full p-4 text-sm font-mono text-indigo-400" />
+                <input name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className={`glass-input w-full p-4 text-sm font-mono text-indigo-400 ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`} />
+                {ipCheck.isDuplicate && (
+                  <p className="text-[11px] font-bold text-red-400 mt-1 leading-snug">{ipCheck.duplicateMessage}</p>
+                )}
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-dim uppercase tracking-widest mb-2">Serial Number</label>

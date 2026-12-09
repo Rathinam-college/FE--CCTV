@@ -8,6 +8,8 @@ import { useNotificationStore } from '../store/notificationStore';
 import { useConfirmStore } from '../store/confirmStore';
 import { useSiteStore } from '../store/siteStore';
 import ComboInput from '../components/ComboInput';
+import { getCascadedLocationFilters } from '../utils/locationFilters';
+import { extractApiErrorMessage, useDuplicateIpCheck, verifyUniqueIpBeforeSubmit } from '../utils/ipValidation';
 
 export default function Biometrics() {
   const { user } = useAuthStore();
@@ -57,6 +59,15 @@ export default function Biometrics() {
     macAddress: '',
     usage: '',
     status: 'Online'
+  });
+
+  const editingDeviceRecord = editingId ? devices.find(d => (d._id || d.id) === editingId) : null;
+  const ipCheck = useDuplicateIpCheck({
+    ipAddress: formData.ipAddress,
+    excludeType: 'biometric',
+    excludeId: editingId,
+    originalIp: editingDeviceRecord?.ipAddress,
+    enabled: showModal,
   });
 
 
@@ -200,6 +211,22 @@ export default function Biometrics() {
     return counts;
   }, [devices]);
 
+  const {
+    filterFloors,
+    filterRooms,
+    floorCounts,
+    roomCounts,
+    floorAllCount,
+    roomAllCount,
+  } = useMemo(() => getCascadedLocationFilters({
+    items: devices,
+    allLocations,
+    currentSite,
+    collegeFilter,
+    blockFilter,
+    floorFilter,
+  }), [devices, allLocations, currentSite, collegeFilter, blockFilter, floorFilter]);
+
 
   const handleInputChange = (e) => {
     const { name, value, type } = e.target;
@@ -294,6 +321,17 @@ export default function Biometrics() {
     if (submitting) return;
     setSubmitting(true);
     try {
+      const preCheck = await verifyUniqueIpBeforeSubmit({
+        ipAddress: formData.ipAddress,
+        excludeType: 'biometric',
+        excludeId: editingId,
+        originalIp: editingDeviceRecord?.ipAddress,
+      });
+      if (preCheck.isDuplicate) {
+        showNotification(preCheck.message, 'error');
+        setSubmitting(false);
+        return;
+      }
       const submitData = {
         ...formData,
         name: formData.name?.trim() || formData.type || 'Unknown Biometric',
@@ -352,30 +390,7 @@ export default function Biometrics() {
       fetchDevices();
     } catch (err) {
       console.error("Biometric save error:", err);
-      let errorMsg = 'Error saving biometric asset.';
-      if (err.response) {
-        if (err.response.status >= 500) {
-          errorMsg = `Server Error (${err.response.status}). Please check backend logs.`;
-        } else if (err.response.data) {
-          if (typeof err.response.data === 'object') {
-            errorMsg = Object.entries(err.response.data).map(([k, v]) => {
-              const cleanKey = k.replace(/serialNumber/gi, 'Asset Number').toUpperCase();
-              const cleanVal = Array.isArray(v) ? v.join(' ') : v;
-              return `${cleanKey}: ${cleanVal}`;
-            }).join(' | ');
-          } else if (typeof err.response.data === 'string' && err.response.data.includes('<html')) {
-            errorMsg = `Server returned an HTML error page (${err.response.status}).`;
-          } else {
-            errorMsg = err.response.data;
-          }
-        }
-      } else if (err.request) {
-        errorMsg = 'Network Error: No response from server. Check if backend is running.';
-      } else {
-        errorMsg = err.message;
-      }
-      
-      showNotification(`Failed: ${errorMsg}`, 'error');
+      showNotification(`Failed: ${extractApiErrorMessage(err, 'Error saving biometric asset.')}`, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -759,7 +774,7 @@ export default function Biometrics() {
             <label className="text-[10px] font-bold text-secondary uppercase tracking-widest">Block</label>
             <select
               value={blockFilter}
-              onChange={(e) => setBlockFilter(e.target.value)}
+              onChange={(e) => { setBlockFilter(e.target.value); setFloorFilter('ALL'); setRoomFilter('ALL'); }}
               className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[180px]"
             >
               <option value="ALL">ALL BLOCKS ({devices.length})</option>
@@ -774,12 +789,12 @@ export default function Biometrics() {
             <label className="text-[10px] font-bold text-secondary uppercase tracking-widest">Floor</label>
             <select
               value={floorFilter}
-              onChange={(e) => setFloorFilter(e.target.value)}
+              onChange={(e) => { setFloorFilter(e.target.value); setRoomFilter('ALL'); }}
               className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[150px]"
             >
-              <option value="ALL">ALL FLOORS ({devices.length})</option>
-              {uniqueFloors.map(floor => {
-                const count = filterCounts.floor[floor] || 0;
+              <option value="ALL">ALL FLOORS ({floorAllCount})</option>
+              {filterFloors.map(floor => {
+                const count = floorCounts[floor] || 0;
                 return <option key={floor} value={floor}>{floor?.toUpperCase() || 'UNKNOWN'} ({count})</option>
               })}
             </select>
@@ -792,9 +807,9 @@ export default function Biometrics() {
               onChange={(e) => setRoomFilter(e.target.value)}
               className="bg-panel text-main text-xs font-bold rounded px-3 py-2 outline-none border border-main focus:border-cyan-500 min-w-[180px]"
             >
-              <option value="ALL">ALL ROOMS ({devices.length})</option>
-              {uniqueRooms.map(room => {
-                const count = filterCounts.room[room] || 0;
+              <option value="ALL">ALL ROOMS ({roomAllCount})</option>
+              {filterRooms.map(room => {
+                const count = roomCounts[room] || 0;
                 return <option key={room} value={room}>{room?.toUpperCase() || 'UNKNOWN'} ({count})</option>
               })}
             </select>
@@ -1329,7 +1344,10 @@ export default function Biometrics() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-secondary uppercase tracking-widest ml-1">IP Protocol</label>
-                    <input required type="text" name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className="glass-input w-full p-4 text-sm font-mono text-teal-500 bg-panel shadow-inner" placeholder="192.168.1.100" />
+                    <input required type="text" name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className={`glass-input w-full p-4 text-sm font-mono text-teal-500 bg-panel shadow-inner ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`} placeholder="192.168.1.100" />
+                    {ipCheck.isDuplicate && (
+                      <p className="text-[11px] font-bold text-red-400 leading-snug">{ipCheck.duplicateMessage}</p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-secondary uppercase tracking-widest ml-1">IPv4 Gateway</label>
