@@ -4,6 +4,7 @@ import api from '../services/api';
 import { Search, Plus, Camera as CameraIcon, Server, Fingerprint, Lock, Shield, X, Edit2, Trash2, HardDrive, Cpu, CheckCircle2, AlertCircle, Database } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useSiteStore } from '../store/siteStore';
+import { extractApiErrorMessage, useDuplicateIpCheck, verifyUniqueIpBeforeSubmit } from '../utils/ipValidation';
 
 export default function DeviceManagement() {
   const { user } = useAuthStore();
@@ -46,6 +47,17 @@ export default function DeviceManagement() {
   });
 
   const { allLocations, fetchAllLocations, divisions, fetchDivisions } = useSiteStore();
+
+  const dmExcludeType = activeTab === 'CAMERAS' ? 'camera' : (activeTab === 'STORAGE' ? 'nvr' : (activeTab === 'IDENTITY' ? 'biometric' : ''));
+  const dmSourceList = activeTab === 'CAMERAS' ? cameras : (activeTab === 'STORAGE' ? nvrs : (activeTab === 'IDENTITY' ? biometrics : []));
+  const dmEditingRecord = editingId ? dmSourceList.find(d => (d.id || d._id) === editingId) : null;
+  const ipCheck = useDuplicateIpCheck({
+    ipAddress: formData.ipAddress,
+    excludeType: dmExcludeType,
+    excludeId: editingId,
+    originalIp: dmEditingRecord?.ipAddress,
+    enabled: showModal && Boolean(dmExcludeType),
+  });
 
   useEffect(() => {
     fetchCameras();
@@ -162,6 +174,16 @@ export default function DeviceManagement() {
         macAddress: formData.macAddress
       };
       try {
+        const preCheck = await verifyUniqueIpBeforeSubmit({
+          ipAddress: formData.ipAddress,
+          excludeType: 'camera',
+          excludeId: editingId,
+          originalIp: dmEditingRecord?.ipAddress,
+        });
+        if (preCheck.isDuplicate) {
+          alert(preCheck.message);
+          return;
+        }
         if (editingId) await api.put(`/cameras/${editingId}/`, payload);
         else {
           await api.post('/cameras/', payload);
@@ -169,7 +191,7 @@ export default function DeviceManagement() {
           localStorage.removeItem('cctv_draft_devicemanagement_CAMERAS');
         }
         fetchCameras();
-      } catch (e) { alert('Error saving camera.'); }
+      } catch (e) { alert(extractApiErrorMessage(e, 'Error saving camera.')); return; }
     } 
     else if (activeTab === 'STORAGE') {
       const payload = {
@@ -186,6 +208,16 @@ export default function DeviceManagement() {
         serialNumber: `SN-${Date.now()}`
       };
       try {
+        const preCheck = await verifyUniqueIpBeforeSubmit({
+          ipAddress: formData.ipAddress,
+          excludeType: 'nvr',
+          excludeId: editingId,
+          originalIp: dmEditingRecord?.ipAddress,
+        });
+        if (preCheck.isDuplicate) {
+          alert(preCheck.message);
+          return;
+        }
         if (editingId) await api.put(`/cameras/nvrs/${editingId}/`, payload);
         else {
           await api.post('/cameras/nvrs/', payload);
@@ -193,7 +225,7 @@ export default function DeviceManagement() {
           localStorage.removeItem('cctv_draft_devicemanagement_STORAGE');
         }
         fetchNVRs();
-      } catch (e) { alert('Error saving NVR.'); }
+      } catch (e) { alert(extractApiErrorMessage(e, 'Error saving NVR.')); return; }
     } 
     else if (activeTab === 'IDENTITY') {
       const payload = {
@@ -211,6 +243,16 @@ export default function DeviceManagement() {
         status: formData.status
       };
       try {
+        const preCheck = await verifyUniqueIpBeforeSubmit({
+          ipAddress: formData.ipAddress,
+          excludeType: 'biometric',
+          excludeId: editingId,
+          originalIp: dmEditingRecord?.ipAddress,
+        });
+        if (preCheck.isDuplicate) {
+          alert(preCheck.message);
+          return;
+        }
         if (editingId) await api.put(`/cameras/biometrics/${editingId}/`, payload);
         else {
           await api.post('/cameras/biometrics/', payload);
@@ -218,7 +260,7 @@ export default function DeviceManagement() {
           localStorage.removeItem('cctv_draft_devicemanagement_IDENTITY');
         }
         fetchBiometrics();
-      } catch (e) { alert('Error saving biometric device.'); }
+      } catch (e) { alert(extractApiErrorMessage(e, 'Error saving biometric device.')); return; }
     } 
     else if (activeTab === 'NETWORK') {
       const payload = {
@@ -650,7 +692,10 @@ export default function DeviceManagement() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-dim uppercase tracking-wider mb-1">IP ADDRESS</label>
-                      <input required name="ipAddress" value={formData.ipAddress || ''} onChange={handleInputChange} className="glass-input w-full p-2 text-sm" />
+                      <input required name="ipAddress" value={formData.ipAddress || ''} onChange={handleInputChange} className={`glass-input w-full p-2 text-sm ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`} />
+                      {ipCheck.isDuplicate && (
+                        <p className="text-[11px] font-bold text-red-400 mt-1 leading-snug">{ipCheck.duplicateMessage}</p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-dim uppercase tracking-wider mb-1">IPv4 GATE WAY</label>
@@ -677,7 +722,10 @@ export default function DeviceManagement() {
                     </div>
                     <div>
                       <label className="block text-xs font-bold text-dim uppercase tracking-wider mb-1">IP Address</label>
-                      <input required name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className="glass-input w-full p-2 text-sm" />
+                      <input required name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className={`glass-input w-full p-2 text-sm ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`} />
+                      {ipCheck.isDuplicate && (
+                        <p className="text-[11px] font-bold text-red-400 mt-1 leading-snug">{ipCheck.duplicateMessage}</p>
+                      )}
                     </div>
                   </>
                 )}

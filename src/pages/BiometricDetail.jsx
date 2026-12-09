@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { extractApiErrorMessage } from '../utils/ipValidation';
 import { 
   Fingerprint, 
   Shield, 
@@ -163,7 +164,7 @@ export default function BiometricDetail() {
       fetchDetails();
     } catch (err) {
       console.error(err);
-      showNotification('Failed to relocate device', 'error');
+      showNotification(extractApiErrorMessage(err, 'Failed to relocate device'), 'error');
     } finally {
       setIsSaving(false);
     }

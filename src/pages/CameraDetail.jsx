@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { extractApiErrorMessage, useDuplicateIpCheck, verifyUniqueIpBeforeSubmit } from '../utils/ipValidation';
 import { 
   Camera, 
   Shield, 
@@ -84,6 +85,14 @@ export default function CameraDetail() {
     campusZone: 'INSIDE'
   });
 
+  const ipCheck = useDuplicateIpCheck({
+    ipAddress: formData.ipAddress,
+    excludeType: 'camera',
+    excludeId: camera?.id || camera?._id || id,
+    originalIp: camera?.ipAddress,
+    enabled: showEditModal,
+  });
+
   useEffect(() => {
     fetchCameraDetails();
     fetchAllLocations();
@@ -140,6 +149,17 @@ export default function CameraDetail() {
       const oldBlock = parseSiteName(camera.siteName).block;
       const oldFloor = parseSiteName(camera.siteName).floor;
       const oldIp = camera.ipAddress;
+      const preCheck = await verifyUniqueIpBeforeSubmit({
+        ipAddress: formData.ipAddress,
+        excludeType: 'camera',
+        excludeId: camera.id || camera._id || id,
+        originalIp: oldIp,
+      });
+      if (preCheck.isDuplicate) {
+        showNotification(preCheck.message, 'error');
+        setIsSaving(false);
+        return;
+      }
 
       const payload = {
         name: formData.name,
@@ -179,7 +199,7 @@ export default function CameraDetail() {
       fetchCameraDetails();
     } catch (err) {
       console.error(err);
-      showNotification('Failed to relocate asset', 'error');
+      showNotification(extractApiErrorMessage(err, 'Failed to relocate asset'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -1021,8 +1041,11 @@ export default function CameraDetail() {
                           type="text" 
                           value={formData.ipAddress} 
                           onChange={(e) => setFormData({...formData, ipAddress: e.target.value})}
-                          className="glass-input w-full p-3 text-sm font-mono"
+                          className={`glass-input w-full p-3 text-sm font-mono ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`}
                         />
+                        {ipCheck.isDuplicate && (
+                          <p className="text-[11px] font-bold text-red-400 mt-1 leading-snug">{ipCheck.duplicateMessage}</p>
+                        )}
                       </div>
                     </div>
                   </div>

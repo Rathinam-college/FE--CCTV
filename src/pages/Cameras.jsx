@@ -10,6 +10,8 @@ import { useConfirmStore } from '../store/confirmStore';
 import { useActivityLogger } from '../hooks/useActivityLogger';
 import { useSiteStore } from '../store/siteStore';
 import ComboInput from '../components/ComboInput';
+import { getCascadedLocationFilters } from '../utils/locationFilters';
+import { extractApiErrorMessage, useDuplicateIpCheck, verifyUniqueIpBeforeSubmit } from '../utils/ipValidation';
 
 export default function Cameras() {
   const { user } = useAuthStore();
@@ -181,6 +183,22 @@ export default function Cameras() {
     brand: '', ipAddress: '', ipv4Gateway: '', subnetMask: '', portNumber: '',
     macAddress: '', campusZone: 'INSIDE'
   });
+
+  const editingCameraRecord = editingId ? cameras.find(c => (c._id || c.id) === editingId) : null;
+  const ipCheck = useDuplicateIpCheck({
+    ipAddress: formData.ipAddress,
+    excludeType: 'camera',
+    excludeId: editingId,
+    originalIp: editingCameraRecord?.ipAddress,
+    enabled: showModal,
+  });
+  const quickIpCheck = useDuplicateIpCheck({
+    ipAddress: quickFormData.ipAddress,
+    excludeType: 'camera',
+    excludeId: quickEditCamera?._id || quickEditCamera?.id || null,
+    originalIp: quickEditCamera?.ipAddress,
+    enabled: showQuickEditModal,
+  });
   // Group cameras by site for the Locations view
   const camerasByLocation = useMemo(() => {
     let filtered = cameras;
@@ -307,6 +325,23 @@ export default function Cameras() {
     });
     return counts;
   }, [cameras]);
+
+  const {
+    filterFloors,
+    filterRooms,
+    floorCounts,
+    roomCounts,
+    floorAllCount,
+    roomAllCount,
+  } = useMemo(() => getCascadedLocationFilters({
+    items: cameras,
+    allLocations,
+    currentSite,
+    collegeFilter,
+    blockFilter,
+    floorFilter,
+    getLocation: parseLocation,
+  }), [cameras, allLocations, currentSite, collegeFilter, blockFilter, floorFilter]);
 
   const fetchCameras = async () => {
     try {
@@ -446,6 +481,17 @@ export default function Cameras() {
     e.preventDefault();
     if (submitting) return;
     setSubmitting(true);
+    const preCheck = await verifyUniqueIpBeforeSubmit({
+      ipAddress: formData.ipAddress,
+      excludeType: 'camera',
+      excludeId: editingId,
+      originalIp: editingCameraRecord?.ipAddress,
+    });
+    if (preCheck.isDuplicate) {
+      showNotification(preCheck.message, 'error');
+      setSubmitting(false);
+      return;
+    }
     const payload = {
       name: formData.name || formData.deviceType || 'Unknown Device',
       siteName: formData.room || formData.block || 'Unknown',
@@ -545,30 +591,7 @@ export default function Cameras() {
       fetchCameras();
     } catch (err) {
       console.error("Camera save error:", err);
-      let errorMsg = 'Error saving camera detail.';
-      if (err.response) {
-        if (err.response.status >= 500) {
-          errorMsg = `Server Error (${err.response.status}). Please check backend logs.`;
-        } else if (err.response.data) {
-          if (typeof err.response.data === 'object') {
-            errorMsg = Object.entries(err.response.data).map(([k, v]) => {
-              const cleanKey = k.replace(/cameraId/gi, 'Device ID').toUpperCase();
-              const cleanVal = Array.isArray(v) ? v.join(' ') : v;
-              return `${cleanKey}: ${cleanVal}`;
-            }).join(' | ');
-          } else if (typeof err.response.data === 'string' && err.response.data.includes('<html')) {
-            errorMsg = `Server returned an HTML error page (${err.response.status}).`;
-          } else {
-            errorMsg = err.response.data;
-          }
-        }
-      } else if (err.request) {
-        errorMsg = 'Network Error: No response from server. Check if backend is running.';
-      } else {
-        errorMsg = err.message;
-      }
-
-      showNotification(`Failed: ${errorMsg}`, 'error');
+      showNotification(`Failed: ${extractApiErrorMessage(err, 'Error saving camera detail.')}`, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -673,6 +696,18 @@ export default function Cameras() {
     }
     try {
       setIsSaving(true);
+      const camId = quickEditCamera._id || quickEditCamera.id;
+      const preCheck = await verifyUniqueIpBeforeSubmit({
+        ipAddress: quickFormData.ipAddress,
+        excludeType: 'camera',
+        excludeId: camId,
+        originalIp: quickEditCamera.ipAddress,
+      });
+      if (preCheck.isDuplicate) {
+        showNotification(preCheck.message, 'error');
+        setIsSaving(false);
+        return;
+      }
       const oldLoc = parseLocation(quickEditCamera);
       const oldBlock = oldLoc.block;
       const oldFloor = oldLoc.floor;
@@ -697,7 +732,7 @@ export default function Cameras() {
         campusZone: quickFormData.campusZone
       };
 
-      await api.patch(`/cameras/${quickEditCamera._id || quickEditCamera.id}/`, payload);
+      await api.patch(`/cameras/${camId}/`, payload);
 
       let autoDetails = '';
       if (oldBlock !== quickFormData.block || oldFloor !== quickFormData.floor) {
@@ -708,7 +743,6 @@ export default function Cameras() {
       }
 
       const finalRemark = `${quickLocationRemark.trim()}${autoDetails}`;
-      const camId = quickEditCamera._id || quickEditCamera.id;
 
       try {
         await api.post(`/cameras/${camId}/add_relocation/`, {
@@ -739,7 +773,7 @@ export default function Cameras() {
       fetchCameras();
     } catch (err) {
       console.error(err);
-      showNotification('Failed to update asset details', 'error');
+      showNotification(`Failed: ${extractApiErrorMessage(err, 'Failed to update asset details')}`, 'error');
     } finally {
       setIsSaving(false);
     }
@@ -1281,7 +1315,7 @@ export default function Cameras() {
                   <label className="text-[10px] font-black text-secondary uppercase tracking-widest">Block Filter</label>
                   <select
                     value={blockFilter}
-                    onChange={(e) => setBlockFilter(e.target.value)}
+                    onChange={(e) => { setBlockFilter(e.target.value); setFloorFilter('ALL'); setRoomFilter('ALL'); }}
                     className="glass-input !bg-card px-3 py-2 text-xs font-bold rounded-lg border-main outline-none focus:border-teal-500/50 min-w-[180px]"
                   >
                     <option value="ALL">ALL BLOCKS ({cameras.length})</option>
@@ -1296,12 +1330,12 @@ export default function Cameras() {
                   <label className="text-[10px] font-black text-secondary uppercase tracking-widest">Floor Filter</label>
                   <select
                     value={floorFilter}
-                    onChange={(e) => setFloorFilter(e.target.value)}
+                    onChange={(e) => { setFloorFilter(e.target.value); setRoomFilter('ALL'); }}
                     className="glass-input !bg-card px-3 py-2 text-xs font-bold rounded-lg border-main outline-none focus:border-teal-500/50 min-w-[150px]"
                   >
-                    <option value="ALL">ALL FLOORS ({cameras.length})</option>
-                    {uniqueFloors.map(floor => {
-                      const count = filterCounts.floor[floor] || 0;
+                    <option value="ALL">ALL FLOORS ({floorAllCount})</option>
+                    {filterFloors.map(floor => {
+                      const count = floorCounts[floor] || 0;
                       return <option key={floor} value={floor}>{floor?.toUpperCase() || 'UNKNOWN'} ({count})</option>
                     })}
                   </select>
@@ -1314,9 +1348,9 @@ export default function Cameras() {
                     onChange={(e) => setRoomFilter(e.target.value)}
                     className="glass-input !bg-card px-3 py-2 text-xs font-bold rounded-lg border-main outline-none focus:border-teal-500/50 min-w-[180px]"
                   >
-                    <option value="ALL">ALL ROOMS ({cameras.length})</option>
-                    {uniqueRooms.map(room => {
-                      const count = filterCounts.room[room] || 0;
+                    <option value="ALL">ALL ROOMS ({roomAllCount})</option>
+                    {filterRooms.map(room => {
+                      const count = roomCounts[room] || 0;
                       return <option key={room} value={room}>{room?.toUpperCase() || 'UNKNOWN'} ({count})</option>
                     })}
                   </select>
@@ -1543,7 +1577,7 @@ export default function Cameras() {
               <label className="text-[10px] font-bold text-dim uppercase tracking-widest ml-1">Filter by Block</label>
               <select
                 value={blockFilter}
-                onChange={(e) => setBlockFilter(e.target.value)}
+                onChange={(e) => { setBlockFilter(e.target.value); setFloorFilter('ALL'); setRoomFilter('ALL'); }}
                 className="glass-input w-full p-2.5 text-xs font-bold"
               >
                 <option value="ALL">ALL BLOCKS ({cameras.length})</option>
@@ -1558,12 +1592,12 @@ export default function Cameras() {
               <label className="text-[10px] font-bold text-dim uppercase tracking-widest ml-1">Filter by Floor</label>
               <select
                 value={floorFilter}
-                onChange={(e) => setFloorFilter(e.target.value)}
+                onChange={(e) => { setFloorFilter(e.target.value); setRoomFilter('ALL'); }}
                 className="glass-input w-full p-2.5 text-xs font-bold"
               >
-                <option value="ALL">ALL FLOORS ({cameras.length})</option>
-                {uniqueFloors.map(floor => {
-                  const count = filterCounts.floor[floor] || 0;
+                <option value="ALL">ALL FLOORS ({floorAllCount})</option>
+                {filterFloors.map(floor => {
+                  const count = floorCounts[floor] || 0;
                   return <option key={floor} value={floor}>{floor?.toUpperCase() || 'UNKNOWN'} ({count})</option>
                 })}
               </select>
@@ -1576,9 +1610,9 @@ export default function Cameras() {
                 onChange={(e) => setRoomFilter(e.target.value)}
                 className="glass-input w-full p-2.5 text-xs font-bold"
               >
-                <option value="ALL">ALL ROOMS ({cameras.length})</option>
-                {uniqueRooms.map(room => {
-                  const count = filterCounts.room[room] || 0;
+                <option value="ALL">ALL ROOMS ({roomAllCount})</option>
+                {filterRooms.map(room => {
+                  const count = roomCounts[room] || 0;
                   return <option key={room} value={room}>{room?.toUpperCase() || 'UNKNOWN'} ({count})</option>
                 })}
               </select>
@@ -2172,7 +2206,10 @@ export default function Cameras() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-secondary uppercase tracking-widest ml-1">IP Protocol</label>
-                    <input required type="text" name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className="glass-input w-full p-4 text-sm font-mono text-teal-500 bg-panel shadow-inner" placeholder="192.168.1.100" />
+                    <input required type="text" name="ipAddress" value={formData.ipAddress} onChange={handleInputChange} className={`glass-input w-full p-4 text-sm font-mono text-teal-500 bg-panel shadow-inner ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`} placeholder="192.168.1.100" />
+                    {ipCheck.isDuplicate && (
+                      <p className="text-[11px] font-bold text-red-400 leading-snug">{ipCheck.duplicateMessage}</p>
+                    )}
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-black text-secondary uppercase tracking-widest ml-1">IPv4 Gateway</label>
@@ -2538,8 +2575,11 @@ export default function Cameras() {
                           type="text"
                           value={quickFormData.ipAddress}
                           onChange={(e) => setQuickFormData({ ...quickFormData, ipAddress: e.target.value })}
-                          className="glass-input w-full p-3 text-sm font-mono"
+                          className={`glass-input w-full p-3 text-sm font-mono ${quickIpCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`}
                         />
+                        {quickIpCheck.isDuplicate && (
+                          <p className="text-[11px] font-bold text-red-400 mt-1 leading-snug">{quickIpCheck.duplicateMessage}</p>
+                        )}
                       </div>
                       <div>
                         <label className="block text-[10px] font-black text-dim uppercase tracking-widest mb-1.5">NVR Assignment</label>

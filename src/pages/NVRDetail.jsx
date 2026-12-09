@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { extractApiErrorMessage, useDuplicateIpCheck, verifyUniqueIpBeforeSubmit } from '../utils/ipValidation';
 import { 
   Server, 
   Shield, 
@@ -65,6 +66,14 @@ export default function NVRDetail() {
     hardDisk: '',
     channel: '',
     status: 'Online'
+  });
+
+  const ipCheck = useDuplicateIpCheck({
+    ipAddress: formData.ipAddress,
+    excludeType: 'nvr',
+    excludeId: nvr?.id || nvr?._id || id,
+    originalIp: nvr?.ipAddress,
+    enabled: editMode,
   });
 
   const { fetchAllLocations, allLocations, divisions, fetchDivisions } = useSiteStore();
@@ -163,6 +172,17 @@ export default function NVRDetail() {
       setIsSaving(true);
       const oldLocation = nvr.location;
       const oldIp = nvr.ipAddress;
+      const preCheck = await verifyUniqueIpBeforeSubmit({
+        ipAddress: formData.ipAddress,
+        excludeType: 'nvr',
+        excludeId: nvr.id || nvr._id || id,
+        originalIp: oldIp,
+      });
+      if (preCheck.isDuplicate) {
+        showNotification(preCheck.message, 'error');
+        setIsSaving(false);
+        return;
+      }
 
       const payload = {
         nvrName: formData.nvrName,
@@ -208,7 +228,7 @@ export default function NVRDetail() {
       fetchNVRDetails();
     } catch (err) {
       console.error(err);
-      showNotification('Failed to relocate NVR', 'error');
+      showNotification(extractApiErrorMessage(err, 'Failed to relocate NVR'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -575,8 +595,11 @@ export default function NVRDetail() {
                         value={formData.ipAddress} 
                         onChange={(e) => setFormData({...formData, ipAddress: e.target.value})} 
                         placeholder="192.168.1.100"
-                        className="glass-input w-full p-3 text-sm font-mono text-secondary" 
+                        className={`glass-input w-full p-3 text-sm font-mono text-secondary ${ipCheck.isDuplicate ? 'border-red-500 focus:border-red-500' : ''}`} 
                       />
+                      {ipCheck.isDuplicate && (
+                        <p className="text-[11px] font-bold text-red-400 mt-1 leading-snug">{ipCheck.duplicateMessage}</p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-[10px] font-black text-dim uppercase tracking-widest mb-2">Subnet Mask</label>
