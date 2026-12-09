@@ -13,6 +13,7 @@ import { useSiteStore } from '../store/siteStore';
 import { useNavigate } from 'react-router-dom';
 import ComboInput from '../components/ComboInput';
 import { exportMonthlyPPT } from '../utils/pptExport';
+import { formatTicketTimeline } from '../utils/ticketTime';
 
 export default function Upgrades() {
   const { user } = useAuthStore();
@@ -1388,7 +1389,9 @@ export default function Upgrades() {
                   ) : filteredTickets.length === 0 ? (
                     <tr><td colSpan="10" className="p-10 text-center text-dim">No upgrades found.</td></tr>
                   ) : (
-                    filteredTickets.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((ticket, index) => (
+                    filteredTickets.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((ticket, index) => {
+                      const timeline = formatTicketTimeline(ticket);
+                      return (
                       <tr 
                         key={ticket.id || ticket._id} 
                         className="hover:bg-slate-700/30 transition-colors cursor-pointer group"
@@ -1409,10 +1412,10 @@ export default function Upgrades() {
                         </td>
                         <td className="p-4">
                           <div className="flex flex-col items-center space-y-1">
-                            <span className="text-[10px] text-emerald-400 font-mono">{ticket.receivedTime || '--:--'}</span>
-                            <span className="text-[10px] text-red-400 font-mono">{ticket.endTime || '--:--'}</span>
-                            <div className="h-[1px] w-8 bg-slate-700"></div>
-                            <span className="text-[10px] text-main font-bold">{ticket.totalTime || '0h 0m'}</span>
+                            <span className="text-[10px] text-emerald-400 font-mono whitespace-nowrap" title={`Start: ${timeline.startDisplay}`}>{timeline.startDisplay}</span>
+                            <span className="text-[10px] text-red-400 font-mono whitespace-nowrap" title={`End: ${timeline.endDisplay}`}>{timeline.endDisplay}</span>
+                            <div className="h-[1px] w-16 bg-slate-700"></div>
+                            <span className="text-[10px] text-main font-bold whitespace-nowrap">{timeline.totalDisplay}</span>
                           </div>
                         </td>
                         <td className="p-4">
@@ -1440,7 +1443,8 @@ export default function Upgrades() {
                           </td>
                         )}
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>

@@ -13,6 +13,7 @@ import { useConfirmStore } from '../store/confirmStore';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useSiteStore } from '../store/siteStore';
 import ComboInput from '../components/ComboInput';
+import { formatTicketTimeline } from '../utils/ticketTime';
 
 const getImageUrl = (path) => {
   if (!path) return '';
@@ -553,6 +554,7 @@ export default function ProjectTickets() {
             <tbody>
               ${filteredTickets.map((ticket, idx) => {
                 const meta = parseMetadata(ticket.remarks);
+                const timeline = formatTicketTimeline(ticket, meta);
                 
                 let staffNames = 'Unassigned';
                 if (Array.isArray(ticket.assignedStaff) && ticket.assignedStaff.length > 0) {
@@ -788,6 +790,7 @@ export default function ProjectTickets() {
                 <tr><td colSpan="10" className="p-20 text-center text-dim">No tickets found for this project.</td></tr>
               ) : filteredTickets.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((ticket, index) => {
                 const meta = parseMetadata(ticket.remarks);
+                const timeline = formatTicketTimeline(ticket, meta);
                 const assignedId = ticket.assignedTo?.id || ticket.assignedTo?._id || ticket.assignedTo;
                 const assignedUser = ticket.assignedTo && typeof ticket.assignedTo === 'object'
                   ? ticket.assignedTo
@@ -812,10 +815,10 @@ export default function ProjectTickets() {
                     </td>
                     <td className="p-4">
                       <div className="flex flex-col items-center space-y-0.5">
-                        <span className="text-[9px] text-emerald-500 font-mono" title="Start Time">{ticket.receivedTime || meta.receivedTime || '--:--'}</span>
-                        <span className="text-[9px] text-red-500 font-mono" title="End Time">{ticket.endTime || meta.endTime || '--:--'}</span>
-                        <div className="h-[1px] w-6 bg-main"></div>
-                        <span className="text-[9px] text-main font-bold" title="Total Duration">{ticket.totalTime || meta.totalTime || '0h 0m'}</span>
+                        <span className="text-[9px] text-emerald-500 font-mono whitespace-nowrap" title={`Start: ${timeline.startDisplay}`}>{timeline.startDisplay}</span>
+                        <span className="text-[9px] text-red-500 font-mono whitespace-nowrap" title={`End: ${timeline.endDisplay}`}>{timeline.endDisplay}</span>
+                        <div className="h-[1px] w-14 bg-main"></div>
+                        <span className="text-[9px] text-main font-bold whitespace-nowrap" title="Total Duration">{timeline.totalDisplay}</span>
                       </div>
                     </td>
                     <td className="p-4">

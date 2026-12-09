@@ -14,6 +14,7 @@ import { useConfirmStore } from '../store/confirmStore';
 import { useSiteStore } from '../store/siteStore';
 import { useNavigate } from 'react-router-dom';
 import { exportMonthlyPPT } from '../utils/pptExport';
+import { formatTicketTimeline } from '../utils/ticketTime';
 import TicketChatView from '../components/TicketChatView';
 const getImageUrl = (path) => {
   if (!path) return '';
@@ -2733,6 +2734,7 @@ export default function Tickets() {
               ) : (
                 registryFilteredTickets.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((ticket, index) => {
                   const meta = parseMetadata(ticket.remarks);
+                  const timeline = formatTicketTimeline(ticket, meta);
                   const assignedId = ticket.assignedTo?.id || ticket.assignedTo?._id || ticket.assignedTo;
                   const assignedUser = ticket.assignedTo && typeof ticket.assignedTo === 'object'
                     ? ticket.assignedTo
@@ -2813,10 +2815,10 @@ export default function Tickets() {
                       {columnVisibility.timeRET && (
                         <td className="p-4">
                           <div className="flex flex-col items-center space-y-1">
-                            <span className="text-[10px] text-emerald-400 font-mono">{ticket.receivedTime || meta.receivedTime || '--:--'}</span>
-                            <span className="text-[10px] text-red-400 font-mono">{ticket.endTime || meta.endTime || '--:--'}</span>
-                            <div className="h-[1px] w-8 bg-slate-700"></div>
-                            <span className="text-[10px] text-slate-200 font-bold">{ticket.totalTime || meta.totalTime || '0h 0m'}</span>
+                            <span className="text-[10px] text-emerald-400 font-mono whitespace-nowrap" title={`Start: ${timeline.startDisplay}`}>{timeline.startDisplay}</span>
+                            <span className="text-[10px] text-red-400 font-mono whitespace-nowrap" title={`End: ${timeline.endDisplay}`}>{timeline.endDisplay}</span>
+                            <div className="h-[1px] w-16 bg-slate-700"></div>
+                            <span className="text-[10px] text-slate-200 font-bold whitespace-nowrap">{timeline.totalDisplay}</span>
                           </div>
                         </td>
                       )}
