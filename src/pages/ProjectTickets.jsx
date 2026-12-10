@@ -14,6 +14,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useSiteStore } from '../store/siteStore';
 import ComboInput from '../components/ComboInput';
 import { formatTicketTimeline } from '../utils/ticketTime';
+import TimelineDateTime from '../components/TimelineDateTime';
 
 const getImageUrl = (path) => {
   if (!path) return '';
@@ -777,7 +778,9 @@ export default function ProjectTickets() {
                 </th>
                 <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest whitespace-nowrap">Type of Work</th>
                 <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest w-[40%]">Working Details / Progress</th>
-                <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest text-center whitespace-nowrap">Time (Start/End/Total)</th>
+                <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest whitespace-nowrap">Start Time</th>
+                <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest whitespace-nowrap">End Time</th>
+                <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest text-center whitespace-nowrap">Total Time</th>
                 <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest whitespace-nowrap">Done By</th>
                 <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest whitespace-nowrap">Status</th>
                 {canEdit && <th className="p-4 text-[11px] font-bold text-main uppercase tracking-widest text-right whitespace-nowrap">Actions</th>}
@@ -785,9 +788,9 @@ export default function ProjectTickets() {
             </thead>
             <tbody className="divide-y border-main text-main">
               {loading ? (
-                <tr><td colSpan="10" className="p-20 text-center text-dim">Loading project tickets...</td></tr>
+                <tr><td colSpan="12" className="p-20 text-center text-dim">Loading project tickets...</td></tr>
               ) : filteredTickets.length === 0 ? (
-                <tr><td colSpan="10" className="p-20 text-center text-dim">No tickets found for this project.</td></tr>
+                <tr><td colSpan="12" className="p-20 text-center text-dim">No tickets found for this project.</td></tr>
               ) : filteredTickets.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((ticket, index) => {
                 const meta = parseMetadata(ticket.remarks);
                 const timeline = formatTicketTimeline(ticket, meta);
@@ -813,13 +816,14 @@ export default function ProjectTickets() {
                     <td className="p-4">
                       <p className="text-[12px] text-white line-clamp-3 leading-relaxed">{ticket.issueDescription}</p>
                     </td>
-                    <td className="p-4">
-                      <div className="flex flex-col items-center space-y-0.5">
-                        <span className="text-[9px] text-emerald-500 font-mono whitespace-nowrap" title={`Start: ${timeline.startDisplay}`}>{timeline.startDisplay}</span>
-                        <span className="text-[9px] text-red-500 font-mono whitespace-nowrap" title={`End: ${timeline.endDisplay}`}>{timeline.endDisplay}</span>
-                        <div className="h-[1px] w-14 bg-main"></div>
-                        <span className="text-[9px] text-main font-bold whitespace-nowrap" title="Total Duration">{timeline.totalDisplay}</span>
-                      </div>
+                    <td className="p-4 whitespace-nowrap">
+                      <TimelineDateTime date={timeline.startDate} time={timeline.startTime} tone="emerald" size="xs" />
+                    </td>
+                    <td className="p-4 whitespace-nowrap">
+                      <TimelineDateTime date={timeline.endDate} time={timeline.endTime} tone="red" size="xs" />
+                    </td>
+                    <td className="p-4 text-center whitespace-nowrap">
+                      <span className="text-[9px] text-main font-bold whitespace-nowrap" title="Total Duration">{timeline.totalDisplay}</span>
                     </td>
                     <td className="p-4">
                       <div className="flex flex-col space-y-1">

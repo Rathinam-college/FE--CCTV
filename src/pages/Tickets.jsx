@@ -15,6 +15,7 @@ import { useSiteStore } from '../store/siteStore';
 import { useNavigate } from 'react-router-dom';
 import { exportMonthlyPPT } from '../utils/pptExport';
 import { formatTicketTimeline } from '../utils/ticketTime';
+import TimelineDateTime from '../components/TimelineDateTime';
 import TicketChatView from '../components/TicketChatView';
 const getImageUrl = (path) => {
   if (!path) return '';
@@ -136,7 +137,9 @@ export default function Tickets() {
     category: true,
     instructionBy: true,
     raisedBy: true,
-    timeRET: true,
+    startTime: true,
+    endTime: true,
+    totalTime: true,
     responsibility: true,
     status: true,
     actions: true
@@ -2712,7 +2715,9 @@ export default function Tickets() {
                 {columnVisibility.category && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Category</th>}
                 {columnVisibility.instructionBy && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Instruction By</th>}
                 {columnVisibility.raisedBy && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Raised By</th>}
-                {columnVisibility.timeRET && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center whitespace-nowrap">Time (R/E/T)</th>}
+                {columnVisibility.startTime && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Start Time</th>}
+                {columnVisibility.endTime && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">End Time</th>}
+                {columnVisibility.totalTime && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center whitespace-nowrap">Total Time</th>}
                 {columnVisibility.responsibility && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Responsibility</th>}
                 {columnVisibility.status && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Status</th>}
                 {columnVisibility.actions && canEdit && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right whitespace-nowrap">Actions</th>}
@@ -2721,13 +2726,13 @@ export default function Tickets() {
             <tbody className="divide-y divide-white/5 text-main">
                {loading ? (
                 <tr>
-                  <td colSpan="13" className="p-20 text-center text-dim">
+                  <td colSpan="15" className="p-20 text-center text-dim">
                     Loading tickets...
                   </td>
                 </tr>
               ) : registryFilteredTickets.length === 0 ? (
                 <tr>
-                  <td colSpan="13" className="p-20 text-center text-dim">
+                  <td colSpan="15" className="p-20 text-center text-dim">
                     No tickets found.
                   </td>
                 </tr>
@@ -2812,14 +2817,21 @@ export default function Tickets() {
                         </td>
                       )}
 
-                      {columnVisibility.timeRET && (
-                        <td className="p-4">
-                          <div className="flex flex-col items-center space-y-1">
-                            <span className="text-[10px] text-emerald-400 font-mono whitespace-nowrap" title={`Start: ${timeline.startDisplay}`}>{timeline.startDisplay}</span>
-                            <span className="text-[10px] text-red-400 font-mono whitespace-nowrap" title={`End: ${timeline.endDisplay}`}>{timeline.endDisplay}</span>
-                            <div className="h-[1px] w-16 bg-slate-700"></div>
-                            <span className="text-[10px] text-slate-200 font-bold whitespace-nowrap">{timeline.totalDisplay}</span>
-                          </div>
+                      {columnVisibility.startTime && (
+                        <td className="p-4 whitespace-nowrap">
+                          <TimelineDateTime date={timeline.startDate} time={timeline.startTime} tone="emerald" />
+                        </td>
+                      )}
+
+                      {columnVisibility.endTime && (
+                        <td className="p-4 whitespace-nowrap">
+                          <TimelineDateTime date={timeline.endDate} time={timeline.endTime} tone="red" />
+                        </td>
+                      )}
+
+                      {columnVisibility.totalTime && (
+                        <td className="p-4 text-center whitespace-nowrap">
+                          <span className="text-[10px] text-slate-200 font-bold whitespace-nowrap">{timeline.totalDisplay}</span>
                         </td>
                       )}
 
