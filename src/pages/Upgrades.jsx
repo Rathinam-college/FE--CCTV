@@ -14,6 +14,7 @@ import { useNavigate } from 'react-router-dom';
 import ComboInput from '../components/ComboInput';
 import { exportMonthlyPPT } from '../utils/pptExport';
 import { formatTicketTimeline } from '../utils/ticketTime';
+import TimelineDateTime from '../components/TimelineDateTime';
 
 export default function Upgrades() {
   const { user } = useAuthStore();
@@ -1378,16 +1379,18 @@ export default function Upgrades() {
                     <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Action Taken</th>
                     <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Instruction By</th>
                     <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Work By</th>
-                    <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center whitespace-nowrap">Time (R/E/T)</th>
+                    <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Start Time</th>
+                    <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">End Time</th>
+                    <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-center whitespace-nowrap">Total Time</th>
                     <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">Status</th>
                     {canEdit && <th className="p-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right whitespace-nowrap">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 text-main">
                   {loading ? (
-                    <tr><td colSpan="10" className="p-10 text-center text-dim">Loading upgrades...</td></tr>
+                    <tr><td colSpan="12" className="p-10 text-center text-dim">Loading upgrades...</td></tr>
                   ) : filteredTickets.length === 0 ? (
-                    <tr><td colSpan="10" className="p-10 text-center text-dim">No upgrades found.</td></tr>
+                    <tr><td colSpan="12" className="p-10 text-center text-dim">No upgrades found.</td></tr>
                   ) : (
                     filteredTickets.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((ticket, index) => {
                       const timeline = formatTicketTimeline(ticket);
@@ -1410,13 +1413,14 @@ export default function Upgrades() {
                         <td className="p-4 text-xs text-main uppercase">
                           {ticket.assignedTo?.name || (ticket.assignedStaff && ticket.assignedStaff.length > 0 ? ticket.assignedStaff.map(s => s.name || s.username).filter(Boolean).join(', ') : '') || ticket.raisedByName || 'Authorized Staff'}
                         </td>
-                        <td className="p-4">
-                          <div className="flex flex-col items-center space-y-1">
-                            <span className="text-[10px] text-emerald-400 font-mono whitespace-nowrap" title={`Start: ${timeline.startDisplay}`}>{timeline.startDisplay}</span>
-                            <span className="text-[10px] text-red-400 font-mono whitespace-nowrap" title={`End: ${timeline.endDisplay}`}>{timeline.endDisplay}</span>
-                            <div className="h-[1px] w-16 bg-slate-700"></div>
-                            <span className="text-[10px] text-main font-bold whitespace-nowrap">{timeline.totalDisplay}</span>
-                          </div>
+                        <td className="p-4 whitespace-nowrap">
+                          <TimelineDateTime date={timeline.startDate} time={timeline.startTime} tone="emerald" />
+                        </td>
+                        <td className="p-4 whitespace-nowrap">
+                          <TimelineDateTime date={timeline.endDate} time={timeline.endTime} tone="red" />
+                        </td>
+                        <td className="p-4 text-center whitespace-nowrap">
+                          <span className="text-[10px] text-main font-bold whitespace-nowrap">{timeline.totalDisplay}</span>
                         </td>
                         <td className="p-4">
                           <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase border ${

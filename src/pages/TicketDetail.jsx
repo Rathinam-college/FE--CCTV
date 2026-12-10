@@ -8,6 +8,7 @@ import api from '../services/api';
 import { compressImage } from '../utils/imageCompression';
 import { useAuthStore } from '../store/authStore';
 import { useNotificationStore } from '../store/notificationStore';
+import { formatTicketTimeline } from '../utils/ticketTime';
 import pptxgen from 'pptxgenjs';
 
 const getImageUrl = (path) => {
@@ -403,6 +404,24 @@ export default function TicketDetail() {
   }
 
   const meta = parseMetadata(ticket.remarks);
+  const timeline = formatTicketTimeline(ticket, meta);
+  const workerName =
+    (Array.isArray(ticket.assignedStaff) && ticket.assignedStaff.length > 0
+      ? ticket.assignedStaff.map(s => s.name).filter(Boolean).join(', ')
+      : '') ||
+    ticket.assignedTo?.name ||
+    ticket.raisedByName ||
+    'Unassigned';
+
+  const fitCanvasText = (ctx, text, maxWidth) => {
+    const str = String(text || '');
+    if (ctx.measureText(str).width <= maxWidth) return str;
+    let trimmed = str;
+    while (trimmed.length > 0 && ctx.measureText(`${trimmed}...`).width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return `${trimmed}...`;
+  };
 
   const handlePrint = () => {
     const getAbsoluteUrl = (path) => {
@@ -417,6 +436,7 @@ export default function TicketDetail() {
     const completedImage = getAbsoluteUrl(
       ticket.completedImage || (ticket.completed_images && ticket.completed_images[0]?.image)
     );
+    const loggedDate = timeline.startDate || (ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : 'N/A');
 
     const printWindow = window.open('', '_blank');
     const htmlContent = `
@@ -428,9 +448,11 @@ export default function TicketDetail() {
             .section { margin-bottom: 30px; }
             .section-title { font-size: 14px; font-weight: bold; color: #6b7280; text-transform: uppercase; margin-bottom: 10px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px; }
             .grid { display: flex; flex-wrap: wrap; margin: -10px; }
-            .grid-item { flex: 1 1 45%; padding: 10px; }
+            .grid-item { flex: 1 1 22%; min-width: 150px; padding: 10px; }
             .label { font-size: 11px; color: #9ca3af; text-transform: uppercase; font-weight: bold; }
             .value { font-size: 15px; font-weight: bold; color: #111827; }
+            .value-start { color: #047857; font-family: monospace; }
+            .value-end { color: #b91c1c; font-family: monospace; }
             .badge { padding: 3px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; text-transform: uppercase; }
             .status-completed { background-color: #d1fae5; color: #047857; }
             .status-progress { background-color: #fef3c7; color: #d97706; }
@@ -453,8 +475,16 @@ export default function TicketDetail() {
                 </div>
               </div>
               <div class="grid-item">
-                <div class="label">Received Date</div>
-                <div class="value">${ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : 'N/A'}</div>
+                <div class="label">Start Time</div>
+                <div class="value value-start">${timeline.startDisplay}</div>
+              </div>
+              <div class="grid-item">
+                <div class="label">End Time</div>
+                <div class="value value-end">${timeline.endDisplay}</div>
+              </div>
+              <div class="grid-item">
+                <div class="label">Total Time</div>
+                <div class="value">${timeline.totalDisplay}</div>
               </div>
             </div>
           </div>
@@ -469,6 +499,14 @@ export default function TicketDetail() {
               <div class="grid-item">
                 <div class="label">Ticket Category</div>
                 <div class="value">${ticket.category || meta.category || 'N/A'}</div>
+              </div>
+              <div class="grid-item">
+                <div class="label">Work By</div>
+                <div class="value">${workerName}</div>
+              </div>
+              <div class="grid-item">
+                <div class="label">Logged Date</div>
+                <div class="value">${loggedDate}</div>
               </div>
               <div class="grid-item">
                 <div class="label">Point (Location)</div>
@@ -566,30 +604,32 @@ export default function TicketDetail() {
     ctx.textAlign = 'left';
 
     ctx.fillStyle = '#94a3b8';
-    ctx.font = 'bold 13px Arial';
-    ctx.fillText('CATEGORY', 40, 160);
-    ctx.fillText('WORK BY', 240, 160);
-    ctx.fillText('LOGGED DATE', 40, 230);
-    ctx.fillText('LOCATION', 40, 300);
+    ctx.font = 'bold 12px Arial';
+    ctx.fillText('CATEGORY', 40, 145);
+    ctx.fillText('WORK BY', 240, 145);
+    ctx.fillText('START TIME', 40, 205);
+    ctx.fillText('END TIME', 240, 205);
+    ctx.fillText('LOGGED DATE', 40, 265);
+    ctx.fillText('TOTAL TIME', 240, 265);
+    ctx.fillText('LOCATION', 40, 325);
+
+    ctx.font = 'bold 14px Arial';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(fitCanvasText(ctx, ticket.category || meta.category || 'N/A', 185), 40, 168);
+    ctx.fillText(fitCanvasText(ctx, workerName, 205), 240, 168);
+
+    ctx.fillStyle = '#34d399';
+    ctx.fillText(fitCanvasText(ctx, timeline.startDisplay, 185), 40, 228);
+    ctx.fillStyle = '#f87171';
+    ctx.fillText(fitCanvasText(ctx, timeline.endDisplay, 205), 240, 228);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 15px Arial';
-    ctx.fillText(ticket.category || meta.category || 'N/A', 40, 185);
-    
-    // Determine worker name
-    let workerName = 'Unassigned';
-    if (ticket.assignedTo && ticket.assignedTo.name) {
-      workerName = ticket.assignedTo.name;
-    } else if (ticket.assignedStaff && ticket.assignedStaff.length > 0 && ticket.assignedStaff[0].name) {
-      workerName = ticket.assignedStaff[0].name;
-    } else if (ticket.raisedByName) {
-      workerName = ticket.raisedByName; // Fallback to raisedBy if no worker
-    }
-    ctx.fillText(workerName, 240, 185);
-    ctx.fillText(ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : 'N/A', 40, 255);
-    
+    const loggedDate = timeline.startDate || (ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : 'N/A');
+    ctx.fillText(loggedDate, 40, 288);
+    ctx.fillText(fitCanvasText(ctx, timeline.totalDisplay, 205), 240, 288);
+
     const locText = ticket.location || meta.location || 'N/A';
-    ctx.fillText(locText, 40, 325);
+    ctx.fillText(fitCanvasText(ctx, locText, 405), 40, 348);
 
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 1;
@@ -826,15 +866,21 @@ export default function TicketDetail() {
             </div>
             <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-colors">
               <p className="margin-0 text-[9px] font-black text-dim uppercase tracking-[0.2em] mb-2 flex items-center gap-1.5"><User size={12}/> Work By</p>
-              <p className="margin-0 text-sm font-bold text-white truncate" title={
-                (ticket.assignedStaff && ticket.assignedStaff.length > 0)
-                  ? ticket.assignedStaff.map(s => s.name).join(', ')
-                  : (ticket.assignedTo?.name || ticket.raisedByName || 'Authorized Staff')
-              }>
-                {(ticket.assignedStaff && ticket.assignedStaff.length > 0)
-                  ? ticket.assignedStaff.map(s => s.name).join(', ')
-                  : (ticket.assignedTo?.name || ticket.raisedByName || 'Authorized Staff')}
+              <p className="margin-0 text-sm font-bold text-white truncate" title={workerName}>
+                {workerName}
               </p>
+            </div>
+            <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-colors">
+              <p className="margin-0 text-[9px] font-black text-dim uppercase tracking-[0.2em] mb-2 flex items-center gap-1.5"><Clock size={12} className="text-emerald-400"/> Start Time</p>
+              <p className="margin-0 text-sm font-bold font-mono text-emerald-400 truncate">{timeline.startDisplay}</p>
+            </div>
+            <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-colors">
+              <p className="margin-0 text-[9px] font-black text-dim uppercase tracking-[0.2em] mb-2 flex items-center gap-1.5"><Clock size={12} className="text-red-400"/> End Time</p>
+              <p className="margin-0 text-sm font-bold font-mono text-red-400 truncate">{timeline.endDisplay}</p>
+            </div>
+            <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-colors">
+              <p className="margin-0 text-[9px] font-black text-dim uppercase tracking-[0.2em] mb-2 flex items-center gap-1.5"><Clock size={12} className="text-blue-400"/> Total Time</p>
+              <p className="margin-0 text-sm font-bold font-mono text-white truncate">{timeline.totalDisplay}</p>
             </div>
           </div>
 
